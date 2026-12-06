@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application' version '8.5.2'
+}
+
+// Copy file phang vao dung cau truc thu muc ma Android can
+def genDir = layout.buildDirectory.get().asFile.path + '/gen'
+tasks.register('prep', Copy) {
+    from('Hook.java') { into 'java/com/example/rdump' }
+    from('xposed_init') { into 'assets' }
+    into genDir
+}
+
+android {
+    namespace 'com.example.rdump'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.example.rdump'
+        minSdk 26
+        targetSdk 33
+        versionCode 1
+        versionName '1.0'
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = [genDir + '/java']
+            assets.srcDirs = [genDir + '/assets']
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+afterEvaluate {
+    tasks.named('preBuild') { dependsOn 'prep' }
+}
+
+dependencies {
+    compileOnly 'de.robv.android.xposed:api:82'
+}
