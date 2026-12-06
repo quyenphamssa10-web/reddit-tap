@@ -67,6 +67,7 @@ jobs:
           package tap;
           
           import android.app.AndroidAppHelper;
+          import android.app.Application;
           import android.content.Context;
           import de.robv.android.xposed.IXposedHookLoadPackage;
           import de.robv.android.xposed.XC_MethodHook;
@@ -77,11 +78,37 @@ jobs:
           import java.io.FileWriter;
           
           public class Hook implements IXposedHookLoadPackage {
+            static String status = "chua hook";
+          
+            static File outDir(Context ctx) {
+              File[] ds = ctx.getExternalMediaDirs();
+              File d = (ds != null && ds.length > 0 && ds[0] != null) ? ds[0] : ctx.getExternalFilesDir(null);
+              d.mkdirs();
+              return d;
+            }
+          
             public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
               if (!lp.packageName.equals("com.reddit.frontpage")) return;
+          
+              // Ghi file danh dau de biet module co duoc nap khong
+              try {
+                XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
+                  @Override
+                  protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                      Context ctx = (Context) p.thisObject;
+                      try (FileWriter w = new FileWriter(new File(outDir(ctx), "loaded.txt"), false)) {
+                        w.write("module nap: " + status + "\n");
+                      }
+                    } catch (Throwable t) {}
+                  }
+                });
+              } catch (Throwable t) {}
+          
               try {
                 Class<?> chain = XposedHelpers.findClass(
                     "okhttp3.internal.http.RealInterceptorChain", lp.classLoader);
+                status = "tim thay RealInterceptorChain";
                 XposedBridge.hookAllMethods(chain, "proceed", new XC_MethodHook() {
                   @Override
                   protected void afterHookedMethod(MethodHookParam p) {
@@ -92,8 +119,7 @@ jobs:
                       Object peek = XposedHelpers.callMethod(p.getResult(), "peekBody", 10L * 1024 * 1024);
                       String body = (String) XposedHelpers.callMethod(peek, "string");
                       Context ctx = AndroidAppHelper.currentApplication();
-                      File f = new File(ctx.getExternalFilesDir(null), "raw.jsonl");
-                      try (FileWriter w = new FileWriter(f, true)) {
+                      try (FileWriter w = new FileWriter(new File(outDir(ctx), "raw.jsonl"), true)) {
                         w.write(body.replace("\n", " ") + "\n");
                       }
                     } catch (Throwable t) {
@@ -101,9 +127,8 @@ jobs:
                     }
                   }
                 });
-                XposedBridge.log("RedditTap: hook OK");
               } catch (Throwable t) {
-                XposedBridge.log("RedditTap: khong tim thay class: " + t);
+                status = "KHONG tim thay class: " + t;
               }
             }
           }
